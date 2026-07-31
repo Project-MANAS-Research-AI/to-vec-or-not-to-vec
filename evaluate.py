@@ -1,0 +1,203 @@
+import numpy as np
+
+# ==============================================================================
+# File: evaluate.py
+# Purpose: Quantitative checks on a trained embedding matrix.
+#
+# The point of this module is that a scatter plot cannot tell you whether the
+# model learned anything. An untrained model produces a plot that looks much
+# like a trained one, because the eye supplies structure that is not there.
+# Every similarity number reported here is stated against the global mean
+# pairwise cosine, which is the level two arbitrary words already sit at.
+# ==============================================================================
+
+# Word groups used to score cluster separation. These are labels supplied by us,
+# not learned; the model only decides where the points land.
+SHAKESPEARE_CATEGORIES: dict[str, list[str]] = {
+    "Kinship": [
+        "father", "mother", "brother", "sister", "son", "daughter",
+        "uncle", "aunt", "wife", "husband", "cousin", "child",
+    ],
+    "Royalty": [
+        "king", "queen", "prince", "duke", "lord", "crown",
+        "throne", "majesty", "royal", "kingdom", "sovereign", "emperor",
+    ],
+    "War": [
+        "sword", "dagger", "blade", "lance", "battle", "war",
+        "arms", "soldier", "drum", "trumpet", "siege", "armour",
+    ],
+    "Body": [
+        "heart", "hand", "eye", "head", "blood", "breast",
+        "tongue", "face", "brain", "cheek", "lip", "bosom",
+    ],
+    "Time": [
+        "night", "day", "morning", "morn", "hour", "year",
+        "tomorrow", "yesterday", "week", "month", "noon", "evening",
+    ],
+    "Emotion": [
+        "love", "hate", "joy", "grief", "sorrow", "fear",
+        "anger", "shame", "pity", "despair", "mirth", "woe",
+    ],
+}
+
+
+def normalize(matrix: np.ndarray) -> np.ndarray:
+    """Scales each row to unit length so dot products give cosine similarity."""
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    return matrix / np.maximum(norms, 1e-12)
+
+
+def global_mean_similarity(embeddings: np.ndarray) -> float:
+    """
+    Mean cosine similarity between all distinct word pairs.
+
+    This is the reference level for every other similarity figure. Word vectors
+    typically share a large common component driven by word frequency, which
+    lifts all pairwise cosines well above zero; without this baseline a
+    similarity of 0.4 reads as meaningful when it may be exactly average.
+    """
+    unit = normalize(embeddings)
+    sims = unit @ unit.T
+    n = len(embeddings)
+    return float((sims.sum() - np.trace(sims)) / (n * (n - 1)))
+
+
+def nearest_neighbours(
+    word: str,
+    embeddings: np.ndarray,
+    word_to_idx: dict[str, int],
+    idx_to_word: dict[int, str],
+    top_k: int = 8,
+) -> list[tuple[str, float]]:
+    """
+    Returns the `top_k` most cosine-similar words, excluding the query itself.
+
+    Neighbour rankings are the most informative diagnostic available: unlike a
+    handful of chosen pairs, they cannot be cherry-picked after the fact.
+    """
+    if word not in word_to_idx:
+        return []
+
+    unit = normalize(embeddings)
+    idx = word_to_idx[word]
+    sims = unit @ unit[idx]
+    sims[idx] = -np.inf
+
+    best = np.argpartition(-sims, top_k)[:top_k]
+    best = best[np.argsort(-sims[best])]
+    return [(idx_to_word[int(j)], float(sims[j])) for j in best]
+
+
+def neighbour_table(
+    embeddings: np.ndarray,
+    idx_to_word: dict[int, str],
+    rows: list[int],
+    top_k: int = 5,
+) -> dict[int, list[tuple[str, float]]]:
+    """
+    Nearest neighbours for many words at once.
+
+    Calling `nearest_neighbours` in a loop renormalises the whole matrix each
+    time; this shares that work across the batch. Used to build hover text for
+    the interactive plots.
+    """
+    unit = normalize(embeddings)
+    sims = unit[rows] @ unit.T
+    for position, row in enumerate(rows):
+        sims[position, row] = -np.inf
+
+    best = np.argpartition(-sims, top_k, axis=1)[:, :top_k]
+    out = {}
+    for position, row in enumerate(rows):
+        ordered = best[position][np.argsort(-sims[position, best[position]])]
+        out[row] = [(idx_to_word[int(j)], float(sims[position, j])) for j in ordered]
+    return out
+
+
+def cluster_score(
+    embeddings: np.ndarray,
+    word_to_idx: dict[str, int],
+    categories: dict[str, list[str]] = None,
+) -> tuple[float, float, int]:
+    """
+    Silhouette score of the labelled word groups, with a random-vector baseline.
+
+    Silhouette runs from -1 to +1: around 0 means no cluster structure at all.
+    Comparing against random vectors of the same shape is essential, since the
+    baseline is not 0 for small labelled subsets.
+
+    Returns:
+        score: Silhouette score of the trained embeddings.
+        baseline: Mean silhouette of random vectors, same shape and labels.
+        n_words: How many labelled words were found in the vocabulary.
+    """
+    from sklearn.metrics import silhouette_score
+
+    if categories is None:
+        categories = SHAKESPEARE_CATEGORIES
+
+    rows, labels = [], []
+    for name, words in categories.items():
+        for w in words:
+            if w in word_to_idx:
+                rows.append(word_to_idx[w])
+                labels.append(name)
+
+    if len(set(labels)) < 2:
+        return float("nan"), float("nan"), len(rows)
+
+    rows = np.array(rows)
+    labels = np.array(labels)
+    score = silhouette_score(normalize(embeddings[rows]), labels, metric="cosine")
+
+    rng = np.random.default_rng(0)
+    baseline = float(
+        np.mean(
+            [
+                silhouette_score(
+                    normalize(rng.normal(size=(len(rows), embeddings.shape[1]))),
+                    labels,
+                    metric="cosine",
+                )
+                for _ in range(20)
+            ]
+        )
+    )
+    return float(score), baseline, len(rows)
+
+
+def report(
+    embeddings: np.ndarray,
+    word_to_idx: dict[str, int],
+    idx_to_word: dict[int, str],
+    probe_words: list[str] = None,
+) -> dict:
+    """Prints the full diagnostic block and returns the headline numbers."""
+    if probe_words is None:
+        probe_words = ["king", "love", "death", "sword", "heart", "night", "father"]
+
+    baseline = global_mean_similarity(embeddings)
+    score, random_score, n_words = cluster_score(embeddings, word_to_idx)
+
+    print("\n--- Embedding Diagnostics ---")
+    print(f"  Global mean pairwise cosine : {baseline:+.4f}")
+    print("    (the level two arbitrary words sit at; judge all values against it)")
+    print(f"  Cluster silhouette          : {score:+.4f}  over {n_words} labelled words")
+    print(f"    random-vector baseline    : {random_score:+.4f}")
+
+    verdict = "structure found" if score > random_score + 0.05 else "NO real structure"
+    print(f"    verdict                   : {verdict}")
+
+    print("\n--- Nearest Neighbours ---")
+    for word in probe_words:
+        hits = nearest_neighbours(word, embeddings, word_to_idx, idx_to_word, top_k=6)
+        if hits:
+            joined = ", ".join(f"{w} ({s:.2f})" for w, s in hits)
+            print(f"  {word:>8} -> {joined}")
+
+    return {
+        "global_mean_cosine": baseline,
+        "silhouette": score,
+        "silhouette_random_baseline": random_score,
+        "labelled_words": n_words,
+    }

@@ -1,187 +1,125 @@
 # To Vec or Not To Vec
 
-Word2Vec (skip-gram with negative sampling) implemented from scratch in pure
-NumPy, trained on the complete works of Shakespeare, with PCA projection to 2D
-and evaluation against a random baseline.
+Nobody's completely sure what happened.
+
+It wasn't a war, which annoyed several people who had been very confident about
+a war. The power went out in stages over about eighteen months. The last plane
+went over sometime after that. Somewhere in the middle everyone stopped agreeing
+on what was going on, and then there was nobody left to disagree with.
+
+What's left is two people: Michelle and Hariharan.
+
+Michelle spoke English. Hariharan didn't, and Michelle didn't speak his language
+either, so the evenings were quiet.
+
+They started with objects, because objects are easy. Michelle pointed at a cup
+and said "cup." She pointed at fire and said "fire." Within a month Hariharan
+had four hundred words.
+
+Then she ran out of things to point at.
 
 ---
 
-## Project structure
+## The problem
 
-```
-.
-├── shakespeare_full.txt  # Corpus: Gutenberg ebook #100 (~993k words)
-├── preprocess.py         # Cleaning, vocab, pair generation
-├── model.py              # Pure NumPy skip-gram + negative sampling
-├── evaluate.py           # Nearest neighbours, silhouette, baselines
-├── pca.py                # PCA projection to 2D
-├── visualize.py          # Category scatter, frequency scatter, loss curve
-├── main.py               # Pipeline entry point 
-├── tests/test_model.py   # Gradient check and preprocessing tests
-└── artifacts/            # Generated plots and embedding checkpoint
-```
+You can point at a cup. You can't point at "although."
+
+You can't point at "meanwhile," or "instead," or "almost." Michelle tried to
+teach "grief" by making a sad face. Hariharan learned it as the name of the face
+and spent three weeks using it to mean "stomach ache."
+
+The words you can point at are the easy ones. Everything else — every word doing
+real work in a sentence — has nothing to point at.
 
 ---
 
-## Quickstart
+## The idea
+
+Then Michelle worked something out. She didn't have to tell him what a word
+meant. She only had to show him the company it kept.
+
+Hariharan had no idea what "sword" meant. But if he read enough, he'd notice
+that "sword" shows up near "blade," "knife" and "drawn," and never near
+"supper." He could watch which words hang around together and figure out where
+each one belongs, without anyone telling him what any of them are.
+
+That's not all of meaning. But it's a lot of it, and it's the part you can learn
+on your own.
+
+---
+
+## The map
+
+So they built one.
+
+Every word gets a position — fifty numbers. The numbers mean nothing by
+themselves. There's one rule: words that keep the same company end up close
+together.
+
+Two minutes of grinding and the words sort themselves out. Not into meanings —
+the machine never learns what anything means — but into a shape, where every
+word sits near its friends. The distances are the whole point.
+
+![The words sorting themselves out over the course of training](artifacts/training_animation.gif)
+
+The map has fifty dimensions. A page has two. So any picture of it is a shadow,
+and two words can land on the same spot in a shadow while sitting nowhere near
+each other in real life. Most of the shape doesn't survive the flattening —
+worth remembering before you trust a picture of it.
+
+---
+
+## What survived
+
+Most of the library went into the stove over two winters. The paperbacks went
+first, because they caught easily. The complete works of Shakespeare survived on
+the grounds that it was too thick to burn properly and too heavy to be worth
+carrying anywhere — an undignified reason to end up as the last book on Earth,
+but it's the reason.
+
+Nine hundred thousand words. So that's where Hariharan learned English. All of
+it, from that.
+
+He's fluent now. He's also about four hundred years out of date and fairly
+theatrical about it. He calls the generator "my lord." He doesn't ask why
+there's no coffee, he asks wherefore. When the roof started leaking he called it
+most grievous, and he wasn't joking.
+
+---
+
+## The love and hate problem
+
+The map put "love" and "hate" in almost the same spot.
+
+Michelle assumed it was broken. It wasn't. The two words keep identical company
+— same speakers, same scenes, same words on either side. The machine can't tell
+them apart, because in the book they aren't really apart.
+
+Hariharan learned them as one word. He told Michelle he hated her on a Tuesday,
+cheerfully, while handing her a cup of tea. He knows the difference now.
+
+---
+
+## The part that matters
+
+When the map was wrong, it didn't look wrong. It looked great — colorful,
+labelled, neat little clusters everywhere. All of it noise. Michelle couldn't
+tell, because a picture of real structure and a picture of nothing look the
+same.
+
+The only thing that caught it was Hariharan saying something ridiculous out
+loud.
+
+So nothing here reports a number without the number it should be compared
+against. The picture is never the proof.
+
+---
+
+## Running it
 
 ```bash
-uv run python main.py            # full run, ~2 minutes
-uv run python -m pytest tests/   # ~half a second
+uv run python main.py            # ~2 minutes
+uv run python -m pytest tests/
 ```
 
-`uv` installs dependencies on first use. All outputs land in `artifacts/`.
-
-| flag | default | meaning |
-|---|---|---|
-| `--dim` | 50 | embedding dimension |
-| `--epochs` | 15 | passes over the pair set |
-| `--window` | 5 | max skip-gram window (dynamic per position) |
-| `--min-count` | 10 | drop words rarer than this |
-| `--negatives` | 5 | negative samples per positive pair |
-| `--batch-size` | 1024 | minibatch size |
-| `--lr` | 0.025 | initial learning rate |
-| `--frames` | 60 | animation frames captured during training (0 disables) |
-| `--no-interactive` | off | skip the plotly HTML outputs |
-| `--no-clean` | off | skip playscript cleaning (for non-Shakespeare corpora) |
-
-```bash
-uv run python main.py --epochs 3 --frames 0     # fast iteration
-uv run python main.py --corpus mytext.txt --no-clean
-```
-
----
-
-## Results
-
-Vocabulary 5,260 words from 804,464 cleaned tokens, 3.3M training pairs per epoch, dim 50, 15 epochs.
-
-| metric | value |
-|---|---|
-| Final loss | 0.4164 (from 0.4938) |
-| Global mean pairwise cosine | +0.075 |
-| **Cluster silhouette** | **+0.213** |
-| Random-vector baseline | −0.044 |
-| PCA variance shown in 2D | 28% |
-
-Nearest neighbours:
-
-```
-  king  -> henry, lewis, protector, afterwards, richard
-  sword -> weapon, rapier, knife, rebellious, blade
- father -> brother, mother, son, child, youngest
-  night -> morn, day, morning, dark, noon
-  death -> life, die, fearing, doom, revenge
-   love -> hate, hermia, dearly, kindness, modesty
-```
-
-`love → hate` and `death → life` are expected rather than wrong. Skip-gram
-places antonyms close together because they appear in near-identical contexts;
-the model captures distributional similarity, not sentiment.
-
----
-
-## Training animation
-
-![Embedding space separating over the course of training](artifacts/training_animation.gif)
-
-60 snapshots captured during training, spaced over steps rather than epochs —
-most of the visible movement happens inside the first epoch.
-
-Two implementation details worth knowing if you modify it:
-
-- **The PCA basis is fitted once** on the final snapshot and reused for every
-  frame. Re-fitting per frame lets components flip sign and rotate between
-  frames, which makes the animation strobe.
-- **Each frame is rescaled** to a constant radius. Vectors start near zero and
-  grow by orders of magnitude, so on a fixed absolute scale the words stay an
-  indistinguishable dot for most of the run. The axes are therefore unitless.
-
----
-
-## How it works
-
-### Preprocessing
-
-The Gutenberg text is playscript, not prose. Without cleaning, `enter` appears
-2,496 times — comparable to `king` — and pollutes the context of every word near
-a stage direction.
-
-- Strips the Gutenberg licence header/footer
-- Removes stage directions (`Enter Bertram, ...`), ALLCAPS speaker labels
-  (`CLEOPATRA.`) and act/scene headers
-- Normalises curly apostrophes and folds possessives (`caesar's` → `caesar`), so
-  they do not leave a bare `s` as a top-15 token
-- Keeps internal apostrophes, so elisions (`do't`, `i'll`) survive
-
-`king` dropping from 3,204 to 1,474 occurrences after cleaning is correct —
-those were `KING.` speaker labels, not dialogue.
-
-Words appearing fewer than `min_count` times are dropped; a vector cannot be
-learned from three occurrences.
-
-### Model
-
-Two changes from a naive implementation make real corpora tractable:
-
-**Embedding lookup instead of one-hot matmul.** `X @ W1` where `X` is one-hot is
-just a row gather. Written the long way it needs an `(num_pairs, vocab_size)`
-matrix — roughly 900 GB at this corpus size.
-
-**Negative sampling instead of full softmax.** Rather than normalising over all
-V words, score the true context plus `k` sampled negatives. At V=5,260 and k=5
-that is ~900× less work per pair. Negatives are drawn from the unigram
-distribution raised to the 0.75 power.
-
-The objective is binary cross-entropy over one positive and `k` negative
-targets:
-
-$$\mathcal{L} = -\log\sigma(v_c \cdot v_o) - \sum_{i=1}^{k}\log\sigma(-v_c \cdot v_{n_i})$$
-
-Training is minibatch SGD with a learning rate decaying linearly across the run.
-
-### Evaluation
-
-A scatter plot cannot tell you whether the model learned anything — an untrained
-model produces a plot that looks much like a trained one, because the eye
-supplies structure that is not present. So every run reports:
-
-- **Global mean pairwise cosine** — the level two arbitrary words already sit
-  at. Word vectors share a large frequency-driven common component that lifts
-  all cosines well above zero, so a similarity of 0.4 is meaningless without it.
-- **Silhouette score** against hand-labelled word categories, compared to the
-  same score computed on random vectors of identical shape.
-- **Nearest neighbour lists**, which unlike a handful of chosen pairs cannot be
-  cherry-picked after the fact.
-
-### Visualisation
-
-Written to `artifacts/`:
-
-| file | shows |
-|---|---|
-| `embeddings_categories.png` | labelled words coloured by category |
-| `embeddings_frequent.png` | 250 most frequent words |
-| `loss_curve.png` | training loss per epoch |
-| `embeddings_categories.html` | interactive — hover for neighbours, filter by category |
-| `embeddings_frequent.html` | interactive — hover, zoom, coloured by corpus count |
-| `training_animation.gif` | the space separating over the course of training |
-
-Note when reading the category plot: **positions are learned, colours are
-supplied by us.** The legend will always look tidy; only the spatial separation
-of the colours means anything. The silhouette and the PCA explained-variance
-fraction are both printed in the title so the figure cannot overstate its case.
-
----
-
-## Testing
-
-```bash
-uv run python -m pytest tests/ -q
-```
-
-The gradient check is the important one. Everything downstream — PCA, plots,
-similarity tables — will happily produce plausible-looking output from wrong
-gradients, so it is the only place the maths is actually pinned down. It
-compares analytic gradients from the training step against centred finite
-differences across three seeds.
+The rest is in the code. Go look.

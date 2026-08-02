@@ -182,7 +182,7 @@ def test_playtext_cleaning_strips_scaffolding():
 
 def test_possessives_fold_into_base_word():
     """'caesar's' should become 'caesar', not leave a bare 's'."""
-    tokens = tokenize("Caesar's homager and the soldiers' arms", clean=False)
+    tokens = tokenize("Caesar's homager and the soldiers' arms", clean="none")
     assert "s" not in tokens
     assert tokens.count("caesar") == 1
     assert "soldiers" in tokens
@@ -191,7 +191,7 @@ def test_possessives_fold_into_base_word():
 def test_training_reduces_loss():
     """End-to-end smoke test on a tiny synthetic corpus."""
     text = "the king and queen rule the kingdom " * 200
-    tokens = tokenize(text, clean=False)
+    tokens = tokenize(text, clean="none")
     word_to_idx, _, counts = build_vocab(tokens, min_count=5)
     ids = encode(tokens, word_to_idx)
     centers, contexts = generate_pairs(ids, window=2, seed=0)

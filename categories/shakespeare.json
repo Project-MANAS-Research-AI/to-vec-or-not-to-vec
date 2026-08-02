@@ -1,0 +1,30 @@
+{
+  "title": "Shakespeare",
+  "probes": ["king", "love", "death", "sword", "heart", "night", "father"],
+  "categories": {
+    "Kinship": [
+      "father", "mother", "brother", "sister", "son", "daughter",
+      "uncle", "aunt", "wife", "husband", "cousin", "child"
+    ],
+    "Royalty": [
+      "king", "queen", "prince", "duke", "lord", "crown",
+      "throne", "majesty", "royal", "kingdom", "sovereign", "emperor"
+    ],
+    "War": [
+      "sword", "dagger", "blade", "lance", "battle", "war",
+      "arms", "soldier", "drum", "trumpet", "siege", "armour"
+    ],
+    "Body": [
+      "heart", "hand", "eye", "head", "blood", "breast",
+      "tongue", "face", "brain", "cheek", "lip", "bosom"
+    ],
+    "Time": [
+      "night", "day", "morning", "morn", "hour", "year",
+      "tomorrow", "yesterday", "week", "month", "noon", "evening"
+    ],
+    "Emotion": [
+      "love", "hate", "joy", "grief", "sorrow", "fear",
+      "anger", "shame", "pity", "despair", "mirth", "woe"
+    ]
+  }
+}

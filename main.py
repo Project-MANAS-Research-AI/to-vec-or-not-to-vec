@@ -35,6 +35,11 @@ from preprocess import (
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--corpus", default="shakespeare_full.txt", help="path to corpus")
+    p.add_argument(
+        "--categories",
+        default=None,
+        help="path to a category JSON (default: categories/shakespeare.json)",
+    )
     p.add_argument("--dim", type=int, default=50, help="embedding dimension")
     p.add_argument("--epochs", type=int, default=15)
     p.add_argument("--window", type=int, default=5, help="max skip-gram window")
@@ -68,9 +73,16 @@ def parse_args() -> argparse.Namespace:
         help="skip the plotly HTML outputs",
     )
     p.add_argument(
-        "--no-clean",
+        "--clean",
+        choices=["play", "gutenberg", "none"],
+        default="play",
+        help="how much scaffolding to strip: playscript markup, Gutenberg "
+        "licence only, or nothing",
+    )
+    p.add_argument(
+        "--check-vocab",
         action="store_true",
-        help="skip playscript cleaning (use for non-Shakespeare corpora)",
+        help="report category coverage and stop, without training",
     )
     return p.parse_args()
 
@@ -84,14 +96,21 @@ def main():
     print("  Word Embedding Visualizer — Skip-gram + Negative Sampling")
     print("=" * 62)
 
+    categories = evaluate.load_categories(args.categories)
+
     # ---- Step 1: corpus -----------------------------------------------------
     print(f"\n[1/5] Loading and cleaning '{args.corpus}'...")
     t0 = time.perf_counter()
-    tokens = tokenize(load_corpus(args.corpus), clean=not args.no_clean)
+    tokens = tokenize(load_corpus(args.corpus), clean=args.clean)
     word_to_idx, idx_to_word, counts = build_vocab(tokens, min_count=args.min_count)
     print(f"      - tokens after cleaning : {len(tokens):,}")
     print(f"      - vocabulary (min_count={args.min_count}) : {len(word_to_idx):,}")
     print(f"      - corpus coverage       : {counts.sum() / len(tokens):.1%}")
+
+    if args.check_vocab:
+        evaluate.check_categories(categories, word_to_idx, counts)
+        print("\nStopped before training (--check-vocab).")
+        return
 
     # ---- Step 2: training pairs --------------------------------------------
     print(f"\n[2/5] Building skip-gram pairs (window={args.window})...")
@@ -135,12 +154,14 @@ def main():
     print(f"      - checkpoint saved to {outdir / 'embeddings.npz'}")
 
     # ---- Step 4: evaluation -------------------------------------------------
-    metrics = evaluate.report(embeddings, word_to_idx, idx_to_word)
+    metrics = evaluate.report(embeddings, word_to_idx, idx_to_word, categories)
 
     # ---- Step 5: figures ----------------------------------------------------
     print("\n[5/5] Rendering figures...")
 
-    rows, words, labels = visualize.collect_category_words(word_to_idx)
+    rows, words, labels = visualize.collect_category_words(
+        word_to_idx, categories.categories
+    )
     coords, var_ratio = reduce_dimensions(embeddings[rows], n_components=2)
     visualize.plot_categories(
         coords,
@@ -149,6 +170,7 @@ def main():
         explained_variance=var_ratio,
         silhouette=metrics["silhouette"],
         output_path=str(outdir / "embeddings_categories.png"),
+        corpus=categories.title,
     )
 
     top_n = min(250, len(word_to_idx))
@@ -174,6 +196,7 @@ def main():
             explained_variance=var_ratio,
             silhouette=metrics["silhouette"],
             output_path=str(outdir / "embeddings_categories.html"),
+            corpus=categories.title,
         )
 
         freq_neighbours = evaluate.neighbour_table(embeddings, idx_to_word, freq_rows)

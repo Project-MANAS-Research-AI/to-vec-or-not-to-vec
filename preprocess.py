@@ -42,14 +42,16 @@ def load_corpus(file_path: str) -> str:
         return f.read()
 
 
-def clean_playtext(text: str) -> str:
+def strip_gutenberg(text: str) -> str:
     """
-    Strips Project Gutenberg and playscript scaffolding from Shakespeare text.
+    Removes the Project Gutenberg licence header and footer, and normalises
+    typographic quotes to ASCII.
 
-    Without this, 'enter' (2496 occurrences) and 'scene' (1632) rank among the
-    most frequent tokens and dominate the contexts of every word near them.
+    Applies to any book downloaded from Gutenberg, not just plays. The licence
+    text is about 500 words repeated at both ends; left in, 'gutenberg' and
+    'ebook' end up in the vocabulary. Curly apostrophes have to become straight
+    ones or the possessive and contraction handling below cannot see them.
     """
-    # Drop the Project Gutenberg licence header and footer.
     start = text.find(_GUTENBERG_START)
     if start != -1:
         text = text[text.index("\n", start) + 1 :]
@@ -57,10 +59,20 @@ def clean_playtext(text: str) -> str:
     if end != -1:
         text = text[:end]
 
-    # Normalise typographic quotes so contractions and possessives match.
     text = text.replace("’", "'").replace("‘", "'")
     text = text.replace("“", '"').replace("”", '"')
+    return text
 
+
+def strip_playscript(text: str) -> str:
+    """
+    Removes stage directions, speaker labels and act/scene headers.
+
+    Specific to drama. Without it, 'enter' (2496 occurrences) and 'scene' (1632)
+    rank among the most frequent tokens and dominate the contexts of every word
+    near them. Run this on prose and the ALLCAPS rule will eat chapter headings,
+    which is harmless, but nothing else here will find anything to do.
+    """
     text = _STAGE_DIRECTION.sub(" ", text)
     text = _STAGE_LINE.sub(" ", text)
     text = _SCENE_HEADER.sub(" ", text)
@@ -68,7 +80,12 @@ def clean_playtext(text: str) -> str:
     return text
 
 
-def tokenize(text: str, clean: bool = True) -> list[str]:
+def clean_playtext(text: str) -> str:
+    """Both cleaning passes, which is what a Gutenberg play needs."""
+    return strip_playscript(strip_gutenberg(text))
+
+
+def tokenize(text: str, clean: str = "play") -> list[str]:
     """
     Lowercases, strips punctuation, and splits into word tokens.
 
@@ -76,9 +93,20 @@ def tokenize(text: str, clean: bool = True) -> list[str]:
     leaving a bare 's' (8621 occurrences in the raw text). Internal apostrophes
     are kept, so Shakespeare's elisions ("do't", "i'll") stay intact instead of
     colliding with unrelated words.
+
+    `clean` selects how much scaffolding to remove first:
+        "play"      — Gutenberg licence and playscript markup (the default)
+        "gutenberg" — licence only, for Gutenberg books that are not plays
+        "none"      — nothing; the text is already plain
     """
-    if clean:
+    if clean not in ("play", "gutenberg", "none"):
+        raise ValueError(f"clean must be 'play', 'gutenberg' or 'none', got {clean!r}")
+
+    if clean == "play":
         text = clean_playtext(text)
+    elif clean == "gutenberg":
+        text = strip_gutenberg(text)
+
     text = text.lower()
     text = _POSSESSIVE.sub(" ", text)
     text = _NON_WORD.sub(" ", text)

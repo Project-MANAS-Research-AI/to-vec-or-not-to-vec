@@ -4,8 +4,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from evaluate import SHAKESPEARE_CATEGORIES
-
 # ==============================================================================
 # File: visualize.py
 # Purpose: Plots of the learned embedding space.
@@ -17,14 +15,35 @@ from evaluate import SHAKESPEARE_CATEGORIES
 # printed in the title so the plot cannot overstate its case.
 # ==============================================================================
 
-CATEGORY_COLORS = {
-    "Kinship": "#E6A100",   # amber
-    "Royalty": "#8B5CF6",   # violet
-    "War": "#EF4444",       # red
-    "Body": "#06B6D4",      # cyan
-    "Time": "#10B981",      # green
-    "Emotion": "#EC4899",   # pink
-}
+# Categories are read from a data file, so their names and how many there are is
+# not known here. Colours are handed out in the order the categories appear,
+# which keeps them stable across runs of the same spec.
+PALETTE = [
+    "#E6A100",  # amber
+    "#8B5CF6",  # violet
+    "#EF4444",  # red
+    "#06B6D4",  # cyan
+    "#10B981",  # green
+    "#EC4899",  # pink
+    "#0EA5E9",  # sky
+    "#84CC16",  # lime
+    "#F97316",  # orange
+    "#A855F7",  # purple
+    "#14B8A6",  # teal
+    "#DC2626",  # crimson
+]
+
+
+def build_palette(labels: list[str]) -> dict[str, str]:
+    """
+    Maps each category to a colour, in order of first appearance.
+
+    Past the end of the palette colours repeat, so a spec with more than twelve
+    categories will have two groups sharing a colour. That is a readability
+    problem rather than a correctness one — the silhouette score does not care.
+    """
+    unique = list(dict.fromkeys(labels))
+    return {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(unique)}
 
 
 def plot_categories(
@@ -34,6 +53,7 @@ def plot_categories(
     explained_variance: float,
     silhouette: float,
     output_path: str,
+    corpus: str = "",
 ):
     """
     Scatter of the labelled category words, coloured by their known group.
@@ -45,12 +65,14 @@ def plot_categories(
         explained_variance: Fraction of variance captured by the two components
         silhouette: Cluster separation score, printed in the title
         output_path: Where to write the PNG
+        corpus: Name of the corpus, for the title
     """
     fig, ax = plt.subplots(figsize=(13, 10), dpi=150)
+    colors = build_palette(labels)
 
     for category in dict.fromkeys(labels):
         mask = [i for i, lab in enumerate(labels) if lab == category]
-        color = CATEGORY_COLORS.get(category, "#64748B")
+        color = colors[category]
         ax.scatter(
             embeddings_2d[mask, 0],
             embeddings_2d[mask, 1],
@@ -81,7 +103,7 @@ def plot_categories(
             )
 
     ax.set_title(
-        "Shakespeare Word Embeddings (Skip-gram + Negative Sampling)\n"
+        f"{corpus} Word Embeddings (Skip-gram + Negative Sampling)".lstrip() + "\n"
         f"PCA shows {explained_variance:.0%} of total variance  |  "
         f"cluster silhouette = {silhouette:+.3f}",
         fontsize=15,
@@ -213,6 +235,7 @@ def plot_interactive_categories(
     explained_variance: float,
     silhouette: float,
     output_path: str,
+    corpus: str = "",
 ):
     """
     Interactive version of the category scatter, written as a standalone HTML
@@ -220,6 +243,8 @@ def plot_interactive_categories(
     static image cannot carry; clicking legend entries isolates a category.
     """
     import plotly.graph_objects as go
+
+    colors = build_palette(labels)
 
     fig = go.Figure()
     for category in dict.fromkeys(labels):
@@ -235,7 +260,7 @@ def plot_interactive_categories(
                 textfont=dict(size=10, color="#1E293B"),
                 marker=dict(
                     size=13,
-                    color=CATEGORY_COLORS.get(category, "#64748B"),
+                    color=colors[category],
                     line=dict(width=1.5, color="white"),
                 ),
                 hovertext=[
@@ -248,7 +273,8 @@ def plot_interactive_categories(
 
     fig.update_layout(
         title=dict(
-            text="Shakespeare Word Embeddings — Skip-gram + Negative Sampling<br>"
+            text=f"{corpus} Word Embeddings — Skip-gram + Negative Sampling".lstrip()
+            + "<br>"
             f"<sup>PCA shows {explained_variance:.0%} of variance  |  "
             f"silhouette = {silhouette:+.3f}  |  "
             "hover for neighbours, click legend to filter</sup>",
@@ -366,7 +392,8 @@ def animate_training(
     frames.extend([frames[-1]] * (fps * 2))
 
     fig, ax = plt.subplots(figsize=(11, 9), dpi=110)
-    colors = [CATEGORY_COLORS.get(lab, "#64748B") for lab in labels]
+    palette = build_palette(labels)
+    colors = [palette[lab] for lab in labels]
 
     scatter = ax.scatter(
         frames[0][:, 0], frames[0][:, 1],
@@ -391,7 +418,7 @@ def animate_training(
 
     handles = [
         plt.Line2D([], [], marker="o", linestyle="", markersize=9,
-                   markerfacecolor=CATEGORY_COLORS.get(c, "#64748B"),
+                   markerfacecolor=palette[c],
                    markeredgecolor="white", label=c)
         for c in dict.fromkeys(labels)
     ]
@@ -415,10 +442,13 @@ def animate_training(
     print(f"      - saved {output_path} ({n_real} frames at {fps} fps)")
 
 
-def collect_category_words(word_to_idx: dict[str, int]) -> tuple[list[int], list[str], list[str]]:
+def collect_category_words(
+    word_to_idx: dict[str, int],
+    categories: dict[str, list[str]],
+) -> tuple[list[int], list[str], list[str]]:
     """Finds which labelled category words survived the vocabulary cutoff."""
     rows, words, labels = [], [], []
-    for category, members in SHAKESPEARE_CATEGORIES.items():
+    for category, members in categories.items():
         for word in members:
             if word in word_to_idx:
                 rows.append(word_to_idx[word])

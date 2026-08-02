@@ -1,3 +1,7 @@
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
 import numpy as np
 
 # ==============================================================================
@@ -11,34 +15,62 @@ import numpy as np
 # pairwise cosine, which is the level two arbitrary words already sit at.
 # ==============================================================================
 
-# Word groups used to score cluster separation. These are labels supplied by us,
-# not learned; the model only decides where the points land.
-SHAKESPEARE_CATEGORIES: dict[str, list[str]] = {
-    "Kinship": [
-        "father", "mother", "brother", "sister", "son", "daughter",
-        "uncle", "aunt", "wife", "husband", "cousin", "child",
-    ],
-    "Royalty": [
-        "king", "queen", "prince", "duke", "lord", "crown",
-        "throne", "majesty", "royal", "kingdom", "sovereign", "emperor",
-    ],
-    "War": [
-        "sword", "dagger", "blade", "lance", "battle", "war",
-        "arms", "soldier", "drum", "trumpet", "siege", "armour",
-    ],
-    "Body": [
-        "heart", "hand", "eye", "head", "blood", "breast",
-        "tongue", "face", "brain", "cheek", "lip", "bosom",
-    ],
-    "Time": [
-        "night", "day", "morning", "morn", "hour", "year",
-        "tomorrow", "yesterday", "week", "month", "noon", "evening",
-    ],
-    "Emotion": [
-        "love", "hate", "joy", "grief", "sorrow", "fear",
-        "anger", "shame", "pity", "despair", "mirth", "woe",
-    ],
-}
+# The labelled word groups live in a JSON file rather than in this module, so a
+# different corpus needs a new data file rather than a code change. Everything
+# that varies with the corpus — the groups, the plot title, the words probed for
+# neighbours — sits in that one file.
+DEFAULT_CATEGORIES = Path(__file__).parent / "categories" / "shakespeare.json"
+
+
+@dataclass
+class CategorySet:
+    """
+    Ground truth for a corpus: which words we assert belong together.
+
+    These are labels supplied by hand, not learned. The model only decides where
+    the points land; whether the labels agree with the layout is the question
+    the silhouette score answers.
+    """
+
+    categories: dict[str, list[str]]
+    title: str = ""
+    probes: list[str] = field(default_factory=list)
+
+    def words(self) -> list[str]:
+        return [w for members in self.categories.values() for w in members]
+
+
+def load_categories(path: str | Path | None = None) -> CategorySet:
+    """
+    Reads a category spec. Only `categories` is required:
+
+        {
+          "title": "Shakespeare",
+          "probes": ["king", "love"],
+          "categories": {"Royalty": ["king", "queen"], ...}
+        }
+
+    Groups need at least two members each and there must be at least two groups,
+    otherwise a silhouette score is undefined.
+    """
+    path = Path(path) if path is not None else DEFAULT_CATEGORIES
+    spec = json.loads(path.read_text(encoding="utf-8"))
+
+    if "categories" not in spec:
+        raise ValueError(f"{path}: missing a top-level 'categories' object")
+
+    groups = {name: list(words) for name, words in spec["categories"].items()}
+    if len(groups) < 2:
+        raise ValueError(f"{path}: need at least 2 categories, found {len(groups)}")
+    for name, words in groups.items():
+        if len(words) < 2:
+            raise ValueError(f"{path}: category '{name}' has fewer than 2 words")
+
+    return CategorySet(
+        categories=groups,
+        title=spec.get("title", path.stem.title()),
+        probes=list(spec.get("probes", [])),
+    )
 
 
 def normalize(matrix: np.ndarray) -> np.ndarray:
@@ -134,7 +166,7 @@ def cluster_score(
     from sklearn.metrics import silhouette_score
 
     if categories is None:
-        categories = SHAKESPEARE_CATEGORIES
+        categories = load_categories().categories
 
     rows, labels = [], []
     for name, words in categories.items():
@@ -170,14 +202,23 @@ def report(
     embeddings: np.ndarray,
     word_to_idx: dict[str, int],
     idx_to_word: dict[int, str],
+    categories: CategorySet = None,
     probe_words: list[str] = None,
 ) -> dict:
     """Prints the full diagnostic block and returns the headline numbers."""
+    if categories is None:
+        categories = load_categories()
     if probe_words is None:
-        probe_words = ["king", "love", "death", "sword", "heart", "night", "father"]
+        # Falling back to one word per group keeps the neighbour block useful
+        # for a spec that never listed probes of its own.
+        probe_words = categories.probes or [
+            members[0] for members in categories.categories.values()
+        ]
 
     baseline = global_mean_similarity(embeddings)
-    score, random_score, n_words = cluster_score(embeddings, word_to_idx)
+    score, random_score, n_words = cluster_score(
+        embeddings, word_to_idx, categories.categories
+    )
 
     print("\n--- Embedding Diagnostics ---")
     print(f"  Global mean pairwise cosine : {baseline:+.4f}")
@@ -201,3 +242,42 @@ def report(
         "silhouette_random_baseline": random_score,
         "labelled_words": n_words,
     }
+
+
+def check_categories(
+    categories: CategorySet,
+    word_to_idx: dict[str, int],
+    counts: np.ndarray,
+) -> dict:
+    """
+    Reports how much of a category spec survived the vocabulary cutoff, without
+    training anything.
+
+    Words below `min_count` are dropped from the vocabulary, so a category can
+    quietly lose most of its members on a corpus that does not use those words
+    often. Silhouette over three surviving words is not a measurement of
+    anything, and finding that out after a full training run is a waste of two
+    minutes.
+    """
+    print("\n--- Category Coverage ---")
+
+    total_found = 0
+    per_category = {}
+    for name, members in categories.categories.items():
+        found = [w for w in members if w in word_to_idx]
+        missing = [w for w in members if w not in word_to_idx]
+        per_category[name] = {"found": found, "missing": missing}
+        total_found += len(found)
+
+        rarest = min((int(counts[word_to_idx[w]]) for w in found), default=0)
+        print(f"  {name:<14} {len(found):>2}/{len(members):<3} kept   rarest {rarest:>5}x")
+        if missing:
+            print(f"    below cutoff : {', '.join(missing)}")
+
+    usable = [n for n, d in per_category.items() if len(d["found"]) >= 2]
+    print(f"\n  {total_found} labelled words across {len(usable)} usable categories")
+    if len(usable) < 2:
+        print("  a silhouette score needs 2+ categories with 2+ words each")
+
+    return {"per_category": per_category, "labelled_words": total_found,
+            "usable_categories": len(usable)}

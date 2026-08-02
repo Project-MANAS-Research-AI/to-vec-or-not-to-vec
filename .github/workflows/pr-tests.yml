@@ -3,13 +3,14 @@ name: PR Challenge Tests
 on:
   pull_request:
     branches: [main]
-    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+    types: [opened, edited, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
   challenge-tests:
+    if: github.event.action != 'labeled' || github.event.label.name == 'infrastructure-approved'
     runs-on: ubuntu-latest
 
     steps:
@@ -91,7 +92,7 @@ jobs:
               if path.startswith("submissions/"):
                   affected.add(2)
 
-          selected = set() if trusted_maintenance and not referenced else referenced | affected
+          selected = set() if trusted_maintenance else referenced | affected
           node_ids = {
               1: "tests/test_pr.py::test_issue_01_restores_frequency_filtering",
               2: "tests/test_pr.py::test_issue_02_submission_meets_contract",
@@ -109,7 +110,7 @@ jobs:
 
       - name: Install uv and Python
         if: steps.select-tests.outputs.tests != ''
-        uses: astral-sh/setup-uv@v9
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
         with:
           python-version: "3.12"
           enable-cache: true

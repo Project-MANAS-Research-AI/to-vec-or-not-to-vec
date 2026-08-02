@@ -55,9 +55,13 @@ maintainers. Protect `main` and require these checks before merging:
 - `challenge-tests`
 - `tests (3.10)`
 - `tests (3.12)`
-- `dependency-review`
 
 Require at least one approving review, dismiss stale approvals, require approval
 of the latest push, require resolved conversations, and disable force pushes and
 branch deletion. Decide separately whether administrators should be allowed to
 bypass these rules.
+
+Dependency Review requires the repository dependency graph. After enabling the
+graph under **Settings → Code security**, create an Actions variable named
+`ENABLE_DEPENDENCY_REVIEW` with value `true`; then add `dependency-review` to
+the required checks.

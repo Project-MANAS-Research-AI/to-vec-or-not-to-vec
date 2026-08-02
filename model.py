@@ -4,16 +4,16 @@ import numpy as np
 # File: model.py
 # Purpose: Skip-gram with Negative Sampling (SGNS) in pure NumPy.
 #
-# This replaces the earlier full-softmax formulation, which normalised over the
-# entire vocabulary on every step and required dense one-hot inputs. Two changes
-# make real corpora tractable:
+# The textbook formulation — full softmax over one-hot inputs — normalises over
+# the entire vocabulary on every step and does not scale. Two changes make a
+# real corpus tractable:
 #
 #   1. Embedding lookup instead of one-hot matmul. X @ W1 where X is one-hot is
 #      just a row gather, W1[center_ids], but costs O(V * N) written the long
 #      way and needs an (num_pairs, V) matrix in memory.
 #   2. Negative sampling instead of softmax. Rather than scoring all V words,
 #      score the true context plus k sampled negatives, turning an O(V) step
-#      into O(k+1). At V=5268 and k=5 that is roughly 900x less work per pair.
+#      into O(k+1). At V=5260 and k=5 that is roughly 900x less work per pair.
 #
 # Reference: Mikolov et al. (2013), "Distributed Representations of Words and
 # Phrases and their Compositionality."
@@ -95,7 +95,6 @@ class SkipGramNegativeSampling:
         scores = np.einsum("bn,bkn->bk", h, w)                  # (B, k+1)
         probs = sigmoid(scores)
 
-        # Binary cross-entropy over the positive and negative targets.
         eps = 1e-10
         loss = -np.mean(
             labels * np.log(probs + eps) + (1 - labels) * np.log(1 - probs + eps)

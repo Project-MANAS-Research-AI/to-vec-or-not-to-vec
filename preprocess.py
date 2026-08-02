@@ -8,9 +8,8 @@ import numpy as np
 #          subsampling, skip-gram pair generation, and the noise distribution
 #          used for negative sampling.
 #
-# Tokens are carried as int32 arrays throughout. The previous version built
-# dense one-hot matrices of shape (num_pairs, vocab_size), which is ~900 GB at
-# Shakespeare scale.
+# Tokens are carried as int32 arrays throughout, never one-hot. A dense one-hot
+# matrix of shape (num_pairs, vocab_size) is ~900 GB at Shakespeare scale.
 # ==============================================================================
 
 # The actual text sits between these two markers; everything else is licence.

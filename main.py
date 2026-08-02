@@ -27,8 +27,8 @@ from preprocess import (
 #          4. Score the result against a random baseline
 #          5. Project to 2D with PCA and render the figures
 #
-# Embeddings are checkpointed to artifacts/ so the plotting and evaluation work
-# can be re-run without retraining.
+# The trained embeddings are written to artifacts/embeddings.npz alongside the
+# figures, so a run can be picked apart afterwards without training again.
 # ==============================================================================
 
 

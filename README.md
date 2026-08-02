@@ -129,3 +129,35 @@ There's a reference run sitting in `expected/`, if you want something to hold
 yours up against.
 
 The rest is in the code. Go look.
+
+---
+
+## Submitting work
+
+Reference the issue you are addressing in the pull request title or description.
+
+For Issue #1, change only `preprocess.py` and include the requested before-and-after
+evidence in the pull request description.
+
+For Issue #2, do not change project source. Put the submission in
+`submissions/<your-name>/` with this layout:
+
+```text
+submissions/<your-name>/
+├── corpus.txt
+├── categories.json
+├── REPORT.md
+└── artifacts/
+    ├── embeddings.npz
+    ├── embeddings_categories.html
+    ├── embeddings_categories.png
+    ├── embeddings_frequent.html
+    ├── embeddings_frequent.png
+    ├── loss_curve.png
+    └── training_animation.gif
+```
+
+The report must identify the corpus source and include the silhouette, random
+baseline, and global mean cosine from the run. Pull requests that change tests,
+automation, dependencies, reference outputs, the original corpus, or unrelated
+source files are rejected automatically.

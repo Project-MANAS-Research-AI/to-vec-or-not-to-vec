@@ -1,0 +1,81 @@
+name: PR Policy
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate pull request scope
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const pull = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pull.number,
+              per_page: 100,
+            });
+
+            const titleAndBody = `${pull.title}\n${pull.body || ""}`;
+            const referenced = new Set(
+              [...titleAndBody.matchAll(/(?:#|issues\/)([1-2])\b/g)].map(
+                (match) => Number(match[1])
+              )
+            );
+            const labels = new Set(pull.labels.map((label) => label.name));
+            const trustedMaintenance =
+              pull.user.login === "dependabot[bot]" ||
+              labels.has("infrastructure-approved");
+
+            if (trustedMaintenance) {
+              core.info("Approved maintenance pull request.");
+              return;
+            }
+
+            if (referenced.size === 0) {
+              core.setFailed(
+                "Reference Issue #1 or #2 in the pull request title or description."
+              );
+              return;
+            }
+
+            const forbidden = files
+              .filter((file) => {
+                const path = file.filename;
+                return !(
+                  (referenced.has(1) && path === "preprocess.py") ||
+                  (referenced.has(2) && path.startsWith("submissions/"))
+                );
+              })
+              .map((file) => file.filename);
+
+            if (forbidden.length > 0) {
+              await core.summary
+                .addHeading("Files outside the candidate scope")
+                .addRaw(
+                  "You changed files that are not allowed for the referenced issue(s):"
+                )
+                .addList(forbidden)
+                .addRaw(
+                  "Restore these files from the base branch and push the correction."
+                )
+                .write();
+              core.setFailed(
+                "You changed files that candidates are not allowed to modify for " +
+                `the referenced issue(s): ${forbidden.join(", ")}. ` +
+                "Restore them from the base branch and push the correction."
+              );
+              return;
+            }
+
+            core.info(
+              `Validated Issue ${[...referenced].sort().join(", ")} submission.`
+            );

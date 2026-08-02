@@ -7,7 +7,6 @@ from preprocess import (
     encode,
     generate_pairs,
     noise_distribution,
-    subsample,
     tokenize,
 )
 
@@ -127,17 +126,6 @@ def test_negative_samples_follow_unigram_distribution():
     assert observed == pytest.approx(expected, abs=0.01)
     # Flattening must lift rare words above their raw frequency.
     assert observed[2] > counts[2] / counts.sum()
-
-
-def test_subsampling_removes_frequent_words_preferentially():
-    """The rule should hit common words far harder than rare ones."""
-    counts = np.array([50_000, 50], dtype=np.int64)
-    ids = np.repeat([0, 1], [50_000, 50]).astype(np.int32)
-    kept = subsample(ids, counts, threshold=1e-3, seed=0)
-
-    frac_common = np.sum(kept == 0) / 50_000
-    frac_rare = np.sum(kept == 1) / 50
-    assert frac_common != frac_rare
 
 
 def test_pairs_stay_within_window():

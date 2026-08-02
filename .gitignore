@@ -1,6 +1,6 @@
 # Everything `uv run python main.py` writes. The reference run it should be
 # compared against lives in expected/ and is versioned.
-artifacts/
+/artifacts/
 
 # Truncated/duplicated Gutenberg download, superseded by shakespeare_full.txt
 shakespeare

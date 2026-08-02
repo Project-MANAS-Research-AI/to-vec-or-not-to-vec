@@ -60,7 +60,7 @@ Two minutes of grinding and the words sort themselves out. Not into meanings —
 the machine never learns what anything means — but into a shape, where every
 word sits near its friends. The distances are the whole point.
 
-![The words sorting themselves out over the course of training](artifacts/training_animation.gif)
+![The words sorting themselves out over the course of training](expected/training_animation.gif)
 
 The map has fifty dimensions. A page has two. So any picture of it is a shadow,
 and two words can land on the same spot in a shadow while sitting nowhere near
@@ -121,5 +121,11 @@ against. The picture is never the proof.
 uv run python main.py            # ~2 minutes
 uv run python -m pytest tests/
 ```
+
+Results land in `artifacts/`. Two of them are web pages rather than pictures.
+Open those ones. You can poke a web page. You can't poke a picture.
+
+There's a reference run sitting in `expected/`, if you want something to hold
+yours up against.
 
 The rest is in the code. Go look.

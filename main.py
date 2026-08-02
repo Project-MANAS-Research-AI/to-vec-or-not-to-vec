@@ -201,6 +201,9 @@ def main():
     print(f"  Silhouette     : {metrics['silhouette']:+.4f} "
           f"(random baseline {metrics['silhouette_random_baseline']:+.4f})")
     print(f"  Artifacts      : {outdir}/")
+    print("                   the .html files are interactive — open them in a")
+    print("                   browser; they carry more than the .png versions do")
+    print(f"  Compare against: expected/")
     print("=" * 62)
 
 

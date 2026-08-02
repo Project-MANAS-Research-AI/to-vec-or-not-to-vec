@@ -180,6 +180,21 @@ def test_playtext_cleaning_strips_scaffolding():
     assert "bury" in tokens and "husband" in tokens
 
 
+def test_every_book_survives_concatenation():
+    """A corpus built from several Gutenberg files must keep all of them."""
+    book = (
+        "*** START OF THE PROJECT GUTENBERG EBOOK {n} ***\n"
+        "unique{n} words here\n"
+        "*** END OF THE PROJECT GUTENBERG EBOOK {n} ***\n"
+    )
+    tokens = tokenize("".join(book.format(n=i) for i in range(3)), clean="gutenberg")
+
+    for i in range(3):
+        assert f"unique{i}" not in tokens  # digits are stripped by tokenize
+    assert tokens.count("words") == 3, "only the first book survived"
+    assert "gutenberg" not in tokens
+
+
 def test_possessives_fold_into_base_word():
     """'caesar's' should become 'caesar', not leave a bare 's'."""
     tokens = tokenize("Caesar's homager and the soldiers' arms", clean="none")

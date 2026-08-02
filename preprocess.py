@@ -50,13 +50,29 @@ def strip_gutenberg(text: str) -> str:
     text is about 500 words repeated at both ends; left in, 'gutenberg' and
     'ebook' end up in the vocabulary. Curly apostrophes have to become straight
     ones or the possessive and contraction handling below cannot see them.
+
+    Every marked body is kept, not just the first. Concatenating several books
+    into one corpus leaves a header/footer pair around each of them, and taking
+    only the text between the first START and the first END silently discards
+    everything after book one.
     """
-    start = text.find(_GUTENBERG_START)
-    if start != -1:
-        text = text[text.index("\n", start) + 1 :]
-    end = text.find(_GUTENBERG_END)
-    if end != -1:
-        text = text[:end]
+    parts, pos = [], 0
+    while (start := text.find(_GUTENBERG_START, pos)) != -1:
+        body = text.index("\n", start) + 1
+        end = text.find(_GUTENBERG_END, body)
+        if end == -1:
+            parts.append(text[body:])
+            break
+        parts.append(text[body:end])
+        pos = end + len(_GUTENBERG_END)
+
+    if parts:
+        text = "\n".join(parts)
+    else:
+        # No header at all, but a footer can still be present in a partial file.
+        end = text.find(_GUTENBERG_END)
+        if end != -1:
+            text = text[:end]
 
     text = text.replace("’", "'").replace("‘", "'")
     text = text.replace("“", '"').replace("”", '"')

@@ -150,7 +150,7 @@ def cluster_score(
     embeddings: np.ndarray,
     word_to_idx: dict[str, int],
     categories: dict[str, list[str]] = None,
-) -> tuple[float, float, int]:
+) -> tuple[float, float, int, dict[str, float]]:
     """
     Silhouette score of the labelled word groups, with a random-vector baseline.
 
@@ -158,12 +158,17 @@ def cluster_score(
     Comparing against random vectors of the same shape is essential, since the
     baseline is not 0 for small labelled subsets.
 
+    The per-group breakdown matters as much as the overall figure. One average
+    over every labelled word hides which groups the model actually agreed with,
+    and a few tight groups will carry a scattered one to a respectable total.
+
     Returns:
         score: Silhouette score of the trained embeddings.
         baseline: Mean silhouette of random vectors, same shape and labels.
         n_words: How many labelled words were found in the vocabulary.
+        per_group: Mean silhouette within each group, in spec order.
     """
-    from sklearn.metrics import silhouette_score
+    from sklearn.metrics import silhouette_samples, silhouette_score
 
     if categories is None:
         categories = load_categories().categories
@@ -176,11 +181,20 @@ def cluster_score(
                 labels.append(name)
 
     if len(set(labels)) < 2:
-        return float("nan"), float("nan"), len(rows)
+        return float("nan"), float("nan"), len(rows), {}
 
     rows = np.array(rows)
     labels = np.array(labels)
-    score = silhouette_score(normalize(embeddings[rows]), labels, metric="cosine")
+
+    # silhouette_score is the mean of silhouette_samples, so taking the samples
+    # gives the overall figure and the per-group split from one computation.
+    samples = silhouette_samples(normalize(embeddings[rows]), labels, metric="cosine")
+    score = samples.mean()
+    per_group = {
+        name: float(samples[labels == name].mean())
+        for name in categories
+        if (labels == name).any()
+    }
 
     rng = np.random.default_rng(0)
     baseline = float(
@@ -195,7 +209,7 @@ def cluster_score(
             ]
         )
     )
-    return float(score), baseline, len(rows)
+    return float(score), baseline, len(rows), per_group
 
 
 def report(
@@ -216,7 +230,7 @@ def report(
         ]
 
     baseline = global_mean_similarity(embeddings)
-    score, random_score, n_words = cluster_score(
+    score, random_score, n_words, per_group = cluster_score(
         embeddings, word_to_idx, categories.categories
     )
 
@@ -228,6 +242,13 @@ def report(
 
     verdict = "structure found" if score > random_score + 0.05 else "NO real structure"
     print(f"    verdict                   : {verdict}")
+
+    if per_group:
+        print("\n  By group. A group scoring below the baseline above is one the")
+        print("  model disagrees with: those words do not keep each other's company.")
+        for name, value in sorted(per_group.items(), key=lambda kv: -kv[1]):
+            flag = "" if value > random_score + 0.05 else "   <-- no better than random"
+            print(f"    {name:<24}{value:+.4f}{flag}")
 
     print("\n--- Nearest Neighbours ---")
     for word in probe_words:
@@ -241,6 +262,7 @@ def report(
         "silhouette": score,
         "silhouette_random_baseline": random_score,
         "labelled_words": n_words,
+        "silhouette_by_group": per_group,
     }
 
 

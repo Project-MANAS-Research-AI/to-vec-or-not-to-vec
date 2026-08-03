@@ -95,7 +95,7 @@ class SkipGramNegativeSampling:
         scores = np.einsum("bn,bkn->bk", h, w)                  # (B, k+1)
         probs = sigmoid(scores)
 
-        eps = 1e-10
+        eps = 1e-30
         loss = -np.mean(
             labels * np.log(probs + eps) + (1 - labels) * np.log(1 - probs + eps)
         )

@@ -2,10 +2,7 @@
 
 Nobody's completely sure what happened.
 
-It wasn't a war, which annoyed several people who had been very confident about
-a war. The power went out in stages over about eighteen months. The last plane
-went over sometime after that. Somewhere in the middle everyone stopped agreeing
-on what was going on, and then there was nobody left to disagree with.
+ft to disagree with.
 
 What's left is two people: Michelle and Hariharan.
 

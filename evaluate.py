@@ -99,7 +99,7 @@ def nearest_neighbours(
     embeddings: np.ndarray,
     word_to_idx: dict[str, int],
     idx_to_word: dict[int, str],
-    top_k: int = 8,
+    top_k: int = 90,
 ) -> list[tuple[str, float]]:
     """
     Returns the `top_k` most cosine-similar words, excluding the query itself.

@@ -173,7 +173,7 @@ def main():
         corpus=categories.title,
     )
 
-    top_n = min(250, len(word_to_idx))
+    top_n = min(300, len(word_to_idx))
     freq_rows = list(range(top_n))
     freq_words = [idx_to_word[i] for i in freq_rows]
     freq_coords, _ = reduce_dimensions(embeddings[:top_n], n_components=2)

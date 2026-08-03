@@ -1,0 +1,14 @@
+# Everything `uv run python main.py` writes. The reference run it should be
+# compared against lives in expected/ and is versioned.
+/artifacts/
+
+# Truncated/duplicated Gutenberg download, superseded by shakespeare_full.txt
+shakespeare
+
+# Local scratch notes
+runcommands
+
+# Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

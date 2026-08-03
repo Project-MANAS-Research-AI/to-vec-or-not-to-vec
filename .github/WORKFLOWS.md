@@ -18,6 +18,9 @@ maintainer can explicitly authorize maintenance work with the
 `infrastructure-approved` label. Dependabot is also treated as trusted
 maintenance.
 
+After applying `infrastructure-approved`, edit the pull request description or
+push a commit to refresh the challenge check with the new authorization state.
+
 The policy workflow uses `pull_request_target` but never checks out or executes
 contributor code. Code-executing workflows use `pull_request` with read-only
 permissions, so forked pull requests cannot access secrets or write to the

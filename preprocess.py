@@ -179,7 +179,7 @@ def subsample(
     rng = np.random.default_rng(seed)
     freq = counts / counts.sum()
     keep_prob = np.minimum((np.sqrt(freq / threshold) + 1) * (threshold / freq), 1.0)
-    return ids[rng.random(len(ids)) > keep_prob[ids]]
+    return ids[rng.random(len(ids)) < keep_prob[ids]]
 
 
 def generate_pairs(
